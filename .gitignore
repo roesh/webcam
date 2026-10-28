@@ -1,0 +1,16 @@
+# Development and internal architecture files
+DESIGN.md
+GEMINI.md
+check_rules.mjs
+build_single.mjs
+webcam_monitor_single.html
+Camera Viewer_clean.html
+all_code.txt
+serve.mjs
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

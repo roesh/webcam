@@ -1,0 +1,113 @@
+// streamService.js - Direct getUserMedia matching original Camera Viewer_clean.html
+import { bus } from '../core/eventBus.js';
+import { storage } from '../core/storage.js';
+
+let activeStream = null;
+let activeVideoTrack = null;
+
+let wakeLock = null;
+
+async function acquireWakeLock() {
+  if ('wakeLock' in navigator) {
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } catch (err) {}
+  }
+}
+
+async function releaseWakeLock() {
+  if (wakeLock) {
+    try { await wakeLock.release(); } catch (err) {}
+    wakeLock = null;
+  }
+}
+
+function stopCurrentStream() {
+  releaseWakeLock();
+  bus.emit('evt:status', { busy: true, text: 'Stopping stream…' });
+  try {
+    if (activeStream) {
+      activeStream.getTracks().forEach(track => track.stop());
+    }
+    activeStream = null;
+    activeVideoTrack = null;
+    bus.emit('evt:status', { busy: false, text: 'Stream stopped.' });
+    bus.emit('evt:stream-stopped', null);
+  } catch (err) {
+    bus.emit('evt:status', { busy: false, text: 'Error stopping stream.', isError: true });
+  }
+}
+
+async function startStream({ videoId, audioId, width, height, fps }) {
+  stopCurrentStream();
+  bus.emit('evt:status', { busy: true, text: 'Starting stream…' });
+
+  try {
+    // 100% identical constraint structure to original Camera Viewer_clean.html
+    activeStream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        deviceId: { exact: videoId },
+        width: { exact: Number(width) },
+        height: { exact: Number(height) },
+        frameRate: fps ? { ideal: Number(fps) } : undefined
+      },
+      audio: audioId ? {
+        deviceId: { exact: audioId },
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false
+      } : {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false
+      }
+    });
+  } catch (err) {
+    console.error('[StreamService] getUserMedia failed:', err);
+    bus.emit('evt:status', { busy: false, text: `Unable to start stream: ${err.name}`, isError: true });
+    return;
+  }
+
+  activeVideoTrack = activeStream.getVideoTracks()[0];
+  const audioTrack = activeStream.getAudioTracks()[0];
+  if (audioTrack) {
+    audioTrack.enabled = true;
+  }
+
+  const actualSettings = activeVideoTrack ? activeVideoTrack.getSettings() : {};
+  const settings = {
+    videoId,
+    audioId,
+    width: actualSettings.width || Number(width),
+    height: actualSettings.height || Number(height),
+    frameRate: actualSettings.frameRate || (fps ? Number(fps) : null),
+    audioLabel: audioTrack ? `${audioTrack.label}` : 'NO AUDIO'
+  };
+
+  storage.savePref(videoId, {
+    width: settings.width,
+    height: settings.height,
+    fps: settings.frameRate
+  });
+
+  bus.emit('evt:status', { busy: false, text: `Streaming | Audio: ${settings.audioLabel}` });
+  bus.emit('evt:stream-started', { stream: activeStream, settings });
+  acquireWakeLock();
+}
+
+bus.on('cmd:start-stream', payload => {
+  if (payload) startStream(payload);
+});
+
+bus.on('cmd:stop-stream', () => {
+  stopCurrentStream();
+});
+
+bus.on('evt:visibility-change', async state => {
+  if (state === 'visible' && activeStream) {
+    await acquireWakeLock();
+  } else if (state === 'hidden') {
+    await releaseWakeLock();
+  }
+});
