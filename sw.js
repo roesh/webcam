@@ -1,5 +1,5 @@
 // sw.js - Network-First Service Worker for True Offline PWA Support
-const CACHE_NAME = 'webcam-monitor-v3';
+const CACHE_NAME = 'webcam-monitor-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const ASSETS = [
   './js/services/streamService.js',
   './js/services/audioService.js',
   './js/services/recordService.js',
+  './js/services/webmTrimmer.js',
   './js/ui/toolbarView.js',
   './js/ui/stageView.js',
   './js/ui/hudView.js'
