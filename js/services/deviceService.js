@@ -18,8 +18,15 @@ const FALLBACK_RESOLUTIONS = [
   { width: 1280, height: 720, value: '1280x720', label: '1280 × 720 (HD)' }
 ];
 
+const HOTPLUG_SETTLE_MS = 500; // One USB device announces itself several times
+
+let isStreaming = false;
+let latestProbe = null;
+let hotplugTimer = null;
+
 async function probeResolutions(videoId) {
   if (!videoId) return;
+  latestProbe = videoId;
 
   let probeStream = null;
   const matched = [];
@@ -56,6 +63,8 @@ async function probeResolutions(videoId) {
     }
   }
 
+  if (videoId !== latestProbe || isStreaming) return;
+
   const resolutions = matched.length > 0 ? matched : FALLBACK_RESOLUTIONS;
   let savedPref = storage.getPref(videoId);
 
@@ -71,22 +80,31 @@ async function probeResolutions(videoId) {
   bus.emit('evt:status', { busy: false, text: 'Hardware Ready' });
 }
 
-async function enumerateDevices() {
-  bus.emit('evt:status', { busy: true, text: 'Detecting cameras and microphones…' });
+// Opens the hardware only when labels are still hidden, and never while a stream is live.
+async function listDevices() {
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  const inputs = devices.filter(d => d.kind !== 'audiooutput');
+  if (isStreaming || (inputs.length > 0 && inputs.every(d => d.label))) return devices;
 
-  let tempStream = null;
-  try {
-    tempStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-  } catch (err) {
-    console.warn('[DeviceService] Initial permission handshake notice:', err);
-  } finally {
-    if (tempStream) {
-      tempStream.getTracks().forEach(t => t.stop());
+  for (const constraints of [{ video: true, audio: true }, { video: true }]) {
+    let tempStream = null;
+    try {
+      tempStream = await navigator.mediaDevices.getUserMedia(constraints);
+      break;
+    } catch (err) {
+      console.warn('[DeviceService] Permission handshake notice:', err);
+    } finally {
+      tempStream?.getTracks().forEach(t => t.stop());
     }
   }
+  return navigator.mediaDevices.enumerateDevices();
+}
+
+async function enumerateDevices() {
+  if (!isStreaming) bus.emit('evt:status', { busy: true, text: 'Detecting cameras and microphones…' });
 
   try {
-    const devices = await navigator.mediaDevices.enumerateDevices();
+    const devices = await listDevices();
     const cameras = [];
     const mics = [];
 
@@ -99,6 +117,7 @@ async function enumerateDevices() {
     }
 
     bus.emit('evt:devices-updated', { cameras, mics });
+    if (isStreaming) return;
     bus.emit('evt:status', {
       busy: false,
       text: `Found ${cameras.length} camera(s) and ${mics.length} microphone(s).`
@@ -125,10 +144,15 @@ async function enumerateDevices() {
 }
 
 // Bind command listeners
+bus.on('evt:stream-started', () => { isStreaming = true; });
+bus.on('evt:stream-stopped', () => { isStreaming = false; });
 bus.on('cmd:init-devices', () => {
   enumerateDevices();
   if (navigator.mediaDevices) {
-    navigator.mediaDevices.ondevicechange = () => enumerateDevices();
+    navigator.mediaDevices.ondevicechange = () => {
+      clearTimeout(hotplugTimer);
+      hotplugTimer = setTimeout(enumerateDevices, HOTPLUG_SETTLE_MS);
+    };
   }
 });
 

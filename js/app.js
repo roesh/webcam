@@ -22,7 +22,7 @@ setDownloadHandler((blob, filename) => {
       document.body.removeChild(a);
     }
     URL.revokeObjectURL(url);
-  }, 1000);
+  }, 60000);
 });
 
 // Initialize DOM views

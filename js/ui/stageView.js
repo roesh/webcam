@@ -7,11 +7,16 @@ export function initStageView() {
   const pipBtn = document.getElementById('pipBtn');
   const standbyScreen = document.getElementById('standbyScreen');
 
-  // Strictly use native <video> audio output just like the original working HTML
+  // Native <video> audio up to 100%; above that audioService plays the boosted signal instead
+  let volume = 1, muted = false;
+  const applyVolume = () => {
+    video.volume = Math.min(1, volume);
+    video.muted = muted || volume > 1;
+  };
+
   bus.on('evt:stream-started', async ({ stream, settings }) => {
     video.srcObject = stream;
-    video.muted = false;
-    video.volume = 1.0;
+    applyVolume();
 
     videoContainer.classList.add('streaming');
 
@@ -37,11 +42,10 @@ export function initStageView() {
     if (pipBtn) pipBtn.disabled = true;
   });
 
-  bus.on('cmd:set-volume', ({ volume, muted }) => {
-    video.muted = Boolean(muted);
-    if (typeof volume === 'number') {
-      video.volume = Math.max(0, Math.min(1, volume));
-    }
+  bus.on('cmd:set-volume', payload => {
+    volume = payload.volume;
+    muted = payload.muted;
+    applyVolume();
   });
 
   if (standbyScreen) {

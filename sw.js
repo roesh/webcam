@@ -1,5 +1,5 @@
 // sw.js - Network-First Service Worker for True Offline PWA Support
-const CACHE_NAME = 'webcam-monitor-v4';
+const CACHE_NAME = 'webcam-monitor-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const ASSETS = [
   './js/services/streamService.js',
   './js/services/audioService.js',
   './js/services/recordService.js',
+  './js/services/recorderConfig.js',
   './js/services/webmTrimmer.js',
   './js/ui/toolbarView.js',
   './js/ui/stageView.js',
@@ -22,7 +23,7 @@ const ASSETS = [
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(ASSETS))
+      .then(cache => cache.addAll(ASSETS.map(url => new Request(url, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -38,7 +39,7 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' }) // Revalidate, so a deploy never mixes old and new files
       .then(res => {
         if (res && res.status === 200) {
           const clone = res.clone();

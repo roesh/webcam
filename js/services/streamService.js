@@ -5,6 +5,7 @@ import { storage } from '../core/storage.js';
 let activeStream = null;
 let activeVideoTrack = null;
 
+let latestRequest = 0;
 let wakeLock = null;
 
 async function acquireWakeLock() {
@@ -39,36 +40,58 @@ function stopCurrentStream() {
   }
 }
 
+async function openStream(video, audio) {
+  try {
+    return await navigator.mediaDevices.getUserMedia({ video, audio });
+  } catch (err) {
+    console.warn('[StreamService] Retrying without audio:', err);
+    return navigator.mediaDevices.getUserMedia({ video, audio: false });
+  }
+}
+
+function watchForUnplug(stream) {
+  for (const track of stream.getTracks()) {
+    track.addEventListener('ended', () => {
+      if (stream !== activeStream) return;
+      if (track.kind === 'video') stopCurrentStream();
+      const text = track.kind === 'video' ? 'Camera disconnected.' : 'Audio input disconnected.';
+      bus.emit('evt:status', { busy: false, text, isError: true });
+    });
+  }
+}
+
 async function startStream({ videoId, audioId, width, height, fps }) {
   stopCurrentStream();
+  const request = ++latestRequest;
   bus.emit('evt:status', { busy: true, text: 'Starting stream…' });
 
+  let stream = null;
   try {
-    // 100% identical constraint structure to original Camera Viewer_clean.html
-    activeStream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        deviceId: { exact: videoId },
-        width: { exact: Number(width) },
-        height: { exact: Number(height) },
-        frameRate: fps ? { ideal: Number(fps) } : undefined
-      },
-      audio: audioId ? {
-        deviceId: { exact: audioId },
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false
-      } : {
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false
-      }
+    stream = await openStream({
+      deviceId: { exact: videoId },
+      width: { exact: Number(width) },
+      height: { exact: Number(height) },
+      frameRate: fps ? { ideal: Number(fps) } : undefined
+    }, {
+      ...(audioId && { deviceId: { exact: audioId } }),
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false
     });
   } catch (err) {
     console.error('[StreamService] getUserMedia failed:', err);
-    bus.emit('evt:status', { busy: false, text: `Unable to start stream: ${err.name}`, isError: true });
+    if (request === latestRequest) {
+      bus.emit('evt:status', { busy: false, text: `Unable to start stream: ${err.name}`, isError: true });
+    }
+    return;
+  }
+  if (request !== latestRequest) {
+    stream.getTracks().forEach(track => track.stop()); // Superseded while the device was opening
     return;
   }
 
+  activeStream = stream;
+  watchForUnplug(stream);
   activeVideoTrack = activeStream.getVideoTracks()[0];
   const audioTrack = activeStream.getAudioTracks()[0];
   if (audioTrack) {
@@ -101,6 +124,7 @@ bus.on('cmd:start-stream', payload => {
 });
 
 bus.on('cmd:stop-stream', () => {
+  latestRequest++;
   stopCurrentStream();
 });
 

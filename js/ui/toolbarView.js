@@ -81,10 +81,18 @@ export function initToolbarView() {
     filterSelect.onchange = () => bus.emit('cmd:set-filter', { preset: filterSelect.value });
   }
 
+  // Hand focus back after each choice, otherwise hotkeys and cursor auto-hide stay blocked
+  document.addEventListener('change', e => { if (e.target.tagName === 'SELECT') e.target.blur(); });
+  volumeSlider.addEventListener('pointerup', () => volumeSlider.blur());
+
+  window.addEventListener('beforeunload', e => {
+    if (recordBtn.classList.contains('recording')) e.preventDefault();
+  });
+
   window.addEventListener('keydown', e => {
-    const tag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
-    if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
-    const k = e.key.toLowerCase();
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.activeElement?.tagName === 'SELECT') return;
+    const k = e.key?.toLowerCase();
     if (k === 's') bus.emit('cmd:take-snapshot', null);
     else if (k === 'r') bus.emit('cmd:toggle-record', null);
     else if (k === 'p') bus.emit('cmd:save-replay', null);
@@ -109,9 +117,10 @@ export function initToolbarView() {
       if (Array.from(resolutionSelect.options).some(o => o.value === targetVal)) {
         resolutionSelect.value = targetVal;
       }
-      fpsSelect.value = savedPref.fps ? String(savedPref.fps) : '';
+      const fps = String(Math.round(savedPref.fps || 0)); // Devices report rates such as 59.94
+      fpsSelect.value = Array.from(fpsSelect.options).some(o => o.value === fps) ? fps : '';
     }
-    startBtn.disabled = false;
+    startBtn.disabled = isStreaming;
     if (pendingStreamRestart) {
       pendingStreamRestart = false;
       triggerStart();

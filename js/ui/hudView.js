@@ -75,7 +75,8 @@ export function initHudView() {
   }
 
   // Event Listeners
-  bus.on('evt:status', ({ busy, text }) => {
+  bus.on('evt:status', ({ busy, text, isError }) => {
+    enumStatus.classList.toggle('error', Boolean(isError));
     if (busy) {
       enumStatus.classList.add('busy');
     } else {

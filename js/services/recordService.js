@@ -1,39 +1,17 @@
 // recordService.js - Native screenshot, video recording, and 30s replay buffer
 import { bus } from '../core/eventBus.js';
 import { trimWebm } from './webmTrimmer.js';
+import { getBestMimeType, getExtension, getRecorderOptions, getTimestamp } from './recorderConfig.js';
 
 let activeStream = null;
 let downloadHandler = null;
 let mediaRecorder = null;
-let recordChunks = [];
-let recordTimer = null;
-let recordDuration = 0;
 let replayRecorder = null;
 let replayBuffer = null; // { init, chunks } owned by the current replayRecorder
 
 let replayArmed = false;
 
 export const setDownloadHandler = fn => { downloadHandler = fn; };
-
-function getBestMimeType(preferWebm = false) {
-  const types = preferWebm
-    ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
-    : ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
-  return types.find(t => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) || '';
-}
-
-// Browsers default to ~2.5 Mbps regardless of resolution, which starves 1080p60 motion (blur, dropped frames).
-// 0.065 bits per pixel (1080p60 ≈ 8 Mbps) is the measured knee: higher rates mostly just grow the file.
-function getRecorderOptions(mimeType) {
-  const { width = 1920, height = 1080, frameRate = 60 } = activeStream.getVideoTracks()[0]?.getSettings() ?? {};
-  const videoBitsPerSecond = Math.round(Math.max(4e6, width * height * frameRate * 0.065));
-  return { ...(mimeType && { mimeType }), videoBitsPerSecond };
-}
-
-function getTimestamp() {
-  const d = new Date(), pad = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
-}
 
 async function takeSnapshot() {
   const track = activeStream?.getVideoTracks()[0];
@@ -57,7 +35,7 @@ async function takeSnapshot() {
 }
 
 function toggleRecord() {
-  if (mediaRecorder && mediaRecorder.state === 'recording') {
+  if (mediaRecorder?.state === 'recording') {
     mediaRecorder.stop();
     return;
   }
@@ -66,27 +44,29 @@ function toggleRecord() {
     return;
   }
   const mimeType = getBestMimeType();
-  recordChunks = [];
-  recordDuration = 0;
+  const chunks = []; // Owned by this recorder, so a quick re-record cannot wipe the previous take
   try {
-    mediaRecorder = new MediaRecorder(activeStream, getRecorderOptions(mimeType));
-    mediaRecorder.ondataavailable = e => { if (e.data?.size > 0) recordChunks.push(e.data); };
-    mediaRecorder.onstop = () => {
-      clearInterval(recordTimer);
-      recordTimer = null;
-      bus.emit('evt:record-state', { recording: false, durationSec: 0 });
-      const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
-      const blob = new Blob(recordChunks, { type: mimeType || 'video/webm' });
-      recordChunks = [];
-      const filename = `record_${getTimestamp()}.${ext}`;
-      downloadHandler?.(blob, filename);
+    const recorder = new MediaRecorder(activeStream, getRecorderOptions(activeStream, mimeType));
+    recorder.ondataavailable = e => { if (e.data?.size > 0) chunks.push(e.data); };
+    recorder.onerror = e => console.error('[RecordService] Recorder error:', e.error);
+    recorder.start(1000);
+    const startedAt = Date.now();
+    const timer = setInterval(() => {
+      const durationSec = Math.floor((Date.now() - startedAt) / 1000);
+      if (mediaRecorder === recorder) bus.emit('evt:record-state', { recording: true, durationSec });
+    }, 1000);
+    recorder.onstop = () => {
+      clearInterval(timer);
+      if (mediaRecorder === recorder) bus.emit('evt:record-state', { recording: false, durationSec: 0 });
+      if (chunks.length === 0) {
+        bus.emit('evt:status', { busy: false, text: 'Recording was too short to save.', isError: true });
+        return;
+      }
+      const filename = `record_${getTimestamp()}.${getExtension(mimeType)}`;
+      downloadHandler?.(new Blob(chunks, { type: mimeType || 'video/webm' }), filename);
       bus.emit('evt:status', { busy: false, text: `Recording saved: ${filename}` });
     };
-    mediaRecorder.start(1000);
-    recordTimer = setInterval(() => {
-      recordDuration++;
-      bus.emit('evt:record-state', { recording: true, durationSec: recordDuration });
-    }, 1000);
+    mediaRecorder = recorder;
     bus.emit('evt:record-state', { recording: true, durationSec: 0 });
     bus.emit('evt:status', { busy: false, text: 'Recording started…' });
   } catch (err) {
@@ -99,7 +79,7 @@ function startReplayBuffer() {
   if (!activeStream) return;
   const mimeType = getBestMimeType(true);
   try {
-    replayRecorder = new MediaRecorder(activeStream, getRecorderOptions(mimeType));
+    replayRecorder = new MediaRecorder(activeStream, getRecorderOptions(activeStream, mimeType));
     const buffer = replayBuffer = { init: null, chunks: [] };
     replayRecorder.ondataavailable = e => {
       if (!e.data || e.data.size === 0) return;
@@ -110,7 +90,11 @@ function startReplayBuffer() {
       while (buffer.chunks[0].time < cutoff) buffer.chunks.shift();
     };
     replayRecorder.start(1000);
-  } catch (err) {}
+  } catch (err) {
+    replayArmed = false;
+    bus.emit('evt:replay-buffer-state', { armed: false });
+    bus.emit('evt:status', { busy: false, text: '30s Buffer is not supported for this stream.', isError: true });
+  }
 }
 
 function stopReplayBuffer() {
@@ -124,8 +108,8 @@ function stopReplayBuffer() {
 function toggleReplayBuffer() {
   replayArmed = !replayArmed;
   if (replayArmed) {
-    if (activeStream) startReplayBuffer();
     bus.emit('evt:status', { busy: false, text: '30s Buffer armed (buffering rolling clip)' });
+    if (activeStream) startReplayBuffer();
   } else {
     stopReplayBuffer();
     bus.emit('evt:status', { busy: false, text: '30s Buffer off (low CPU mode)' });
@@ -153,9 +137,8 @@ async function saveReplay() {
   const init = buffer.init, chunks = buffer.chunks.map(c => c.data);
   const [initBytes, bufferBytes] = await Promise.all([init, new Blob(chunks)].map(async b => new Uint8Array(await b.arrayBuffer())));
   const parts = trimWebm(initBytes, bufferBytes, 30000) || (chunks[0] === init ? chunks : [init, ...chunks]);
-  const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
   const blob = new Blob(parts, { type: mimeType || 'video/webm' });
-  const filename = `replay_30s_${getTimestamp()}.${ext}`;
+  const filename = `replay_30s_${getTimestamp()}.${getExtension(mimeType)}`;
   downloadHandler?.(blob, filename);
   bus.emit('evt:status', { busy: false, text: `30s Replay saved: ${filename}` });
 }

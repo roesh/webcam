@@ -131,6 +131,10 @@ html, body {
   to { transform: rotate(360deg); }
 }
 
+.status.error {
+  color: var(--accent-pink);
+}
+
 .status:not(.busy) .spinner {
   display: none;
 }
@@ -275,8 +279,8 @@ body.in-fullscreen .stage-container {
 :fullscreen #videoContainer,
 body.in-fullscreen #videoContainer {
   resize: none;
-  width: 100vw;
-  height: 100vh;
+  width: 100vw !important;
+  height: 100vh !important;
   max-width: 100vw;
   max-height: 100vh;
   border: none;
