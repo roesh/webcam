@@ -4,8 +4,8 @@
   "description": "Ultra-low latency web camera and capture card monitor with recording and audio boost.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#111111",
-  "theme_color": "#111111",
+  "background_color": "#0f1418",
+  "theme_color": "#0f1418",
   "orientation": "any",
   "icons": [
     {

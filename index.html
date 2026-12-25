@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#0b0c10">
+  <meta name="theme-color" content="#0f1418">
   <title>WebCam Monitor</title>
   <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
   <link rel="shortcut icon" href="icon-512.png">
@@ -13,6 +13,17 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <!-- Icon set: 24px grid, 2px round strokes, rounded solids -->
+  <svg width="0" height="0" style="position: absolute;" aria-hidden="true">
+    <symbol id="icon-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></symbol>
+    <symbol id="icon-stop" viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" rx="3.5" fill="currentColor"/></symbol>
+    <symbol id="icon-fullscreen" viewBox="0 0 24 24"><path d="M3.5 9V6.5a3 3 0 0 1 3-3H9M15 3.5h2.5a3 3 0 0 1 3 3V9M20.5 15v2.5a3 3 0 0 1-3 3H15M9 20.5H6.5a3 3 0 0 1-3-3V15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="icon-pip" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="3.5" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="11.5" y="11.5" width="7" height="5.5" rx="1.5" fill="currentColor"/></symbol>
+    <symbol id="icon-camera" viewBox="0 0 24 24"><path d="M8.3 6.5 9.6 4.4A2 2 0 0 1 11.3 3.5h1.4a2 2 0 0 1 1.7.9l1.3 2.1h2.8a3 3 0 0 1 3 3v7.5a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3V9.5a3 3 0 0 1 3-3z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="currentColor"/></symbol>
+    <symbol id="icon-record" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="5" fill="currentColor"/></symbol>
+    <symbol id="icon-replay" viewBox="0 0 24 24"><path d="M4.2 8.5A8.8 8.8 0 1 1 3.2 12.5M3.5 3.8v5h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.5 9.5v5.5l4.3-2.75z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+    <symbol id="icon-warning" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 10v4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="16.8" r="1.2" fill="currentColor"/></symbol>
+  </svg>
   <div class="app-layout">
     <!-- Compact Top Header Bar -->
     <header class="app-header">
@@ -31,7 +42,7 @@
     </header>
 
     <div id="chromeLinuxWarning" class="alert-banner" style="display: none;">
-      ⚠️ On Chrome for Linux, camera resolution selection may not work reliably.
+      <svg class="icon" aria-hidden="true"><use href="#icon-warning"/></svg> On Chrome for Linux, camera resolution selection may not work reliably.
     </div>
 
     <!-- Main Video Stage (Fills available viewport without scrollbar) -->
@@ -39,7 +50,13 @@
       <div id="videoContainer" class="video-container">
         <video id="video" autoplay playsinline></video>
         <div class="standby-screen" id="standbyScreen">
-          <div class="standby-icon">📺</div>
+          <div class="standby-icon">
+            <svg viewBox="0 0 200 116" aria-hidden="true">
+              <rect x="1" y="0" width="38" height="80" rx="19"/>
+              <rect x="161" y="0" width="38" height="80" rx="19"/>
+              <path d="M60 74Q60 65 69 65H131Q140 65 140 74A40 40 0 0 1 60 74Z"/>
+            </svg>
+          </div>
           <div class="standby-title">NOT PLAYING</div>
           <div class="standby-desc">Select input devices below or click anywhere to start</div>
         </div>
@@ -112,34 +129,32 @@
         <div class="actions-row">
           <div class="control-subrow">
             <button id="startBtn" class="action-btn btn-start" disabled>
-              <span class="btn-icon">▶</span> Start
+              <svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg> Start
             </button>
             <button id="stopBtn" class="action-btn btn-stop" disabled>
-              <span class="btn-icon">⏹</span> Stop
+              <svg class="icon" aria-hidden="true"><use href="#icon-stop"/></svg> Stop
             </button>
             <button id="fullscreenBtn" class="action-btn btn-icon-only" title="Toggle Fullscreen">
-              ⛶
+              <svg class="icon" aria-hidden="true"><use href="#icon-fullscreen"/></svg>
             </button>
             <button id="pipBtn" class="action-btn btn-icon-only" disabled title="Picture-in-Picture">
-              <svg class="pip-icon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-                <path d="M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z"/>
-              </svg>
+              <svg class="icon" aria-hidden="true"><use href="#icon-pip"/></svg>
             </button>
           </div>
 
           <div class="control-subrow">
             <button id="snapshotBtn" class="action-btn btn-tool" disabled title="Snapshot Native Frame (Hotkey: S)">
-              📸 Snap <span class="hotkey">S</span>
+              <svg class="icon" aria-hidden="true"><use href="#icon-camera"/></svg> Snap <span class="hotkey">S</span>
             </button>
             <button id="recordBtn" class="action-btn btn-tool btn-rec" disabled title="Toggle Video Recording (Hotkey: R)">
-              🔴 Record <span class="hotkey">R</span>
+              <svg class="icon icon-rec" aria-hidden="true"><use href="#icon-record"/></svg> Record <span class="hotkey">R</span>
             </button>
             <div class="replay-group">
               <button id="replayArmBtn" class="action-btn btn-arm" disabled title="Toggle 30s Buffer Standby (Saves CPU/Battery when OFF)">
                 <span class="arm-dot"></span> Buffer
               </button>
               <button id="replayBtn" class="action-btn btn-tool btn-replay" disabled title="Save Last 30s Clip (Hotkey: P)">
-                ⏪ Replay <span class="hotkey">P</span>
+                <svg class="icon" aria-hidden="true"><use href="#icon-replay"/></svg> Replay <span class="hotkey">P</span>
               </button>
             </div>
           </div>

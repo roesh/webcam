@@ -9,6 +9,9 @@ const matchDevice = (list, savedId, savedLabel) =>
   (savedId && list.find(d => d.deviceId === savedId)) ||
   (savedLabel && list.find(d => d.label && d.label === savedLabel)) || list[0];
 
+const icon = name => `<svg class="icon icon-rec" aria-hidden="true"><use href="#icon-${name}"/></svg>`;
+const RECORD_IDLE = `${icon('record')} Record <span class="hotkey">R</span>`;
+
 export function initToolbarView() {
   const $ = id => document.getElementById(id);
   const [videoSelect, audioSelect, resolutionSelect, fpsSelect] = ['videoSelect', 'audioSelect', 'resolutionSelect', 'fpsSelect'].map($);
@@ -124,7 +127,7 @@ export function initToolbarView() {
       recordBtn.disabled = !running;
       if (!running) {
         recordBtn.classList.remove('recording');
-        recordBtn.innerHTML = '🔴 Record <span class="hotkey">R</span>';
+        recordBtn.innerHTML = RECORD_IDLE;
       }
     }
     if (replayArmBtn) replayArmBtn.disabled = !running;
@@ -137,7 +140,7 @@ export function initToolbarView() {
   bus.on('evt:record-state', ({ recording, durationSec }) => {
     if (!recordBtn) return;
     recordBtn.classList.toggle('recording', recording);
-    recordBtn.innerHTML = recording ? `⏹️ Stop (${formatDuration(durationSec)}) <span class="hotkey">R</span>` : '🔴 Record <span class="hotkey">R</span>';
+    recordBtn.innerHTML = recording ? `${icon('stop')} Stop (${formatDuration(durationSec)}) <span class="hotkey">R</span>` : RECORD_IDLE;
   });
 
   bus.on('evt:replay-buffer-state', ({ armed }) => {
